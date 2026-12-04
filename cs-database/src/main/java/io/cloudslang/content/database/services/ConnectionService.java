@@ -41,6 +41,10 @@ import static org.apache.commons.lang3.StringUtils.join;
  */
 public class ConnectionService {
 
+    private static final int MSSQL_LOGIN_FAILED_ERROR_CODE = 18456;
+    private static final int ORACLE_INVALID_CREDENTIALS_ERROR_CODE = 1017;
+    private static final int MYSQL_ACCESS_DENIED_ERROR_CODE = 1045;
+
     private DBConnectionManager dbConnectionManager = null;
 
     public Connection setUpConnection(@NotNull final SQLInputs sqlInputs) throws SQLException {
@@ -67,11 +71,38 @@ public class ConnectionService {
             } catch (TotalMaxPoolSizeExceedException e) {
                 throw new RuntimeException(e.getMessage(), e.getCause());
             } catch (SQLException e) {
+                // The server was reached but rejected the credentials, so the url is valid: report the login error as is.
+                if (isAuthenticationFailure(e, enumDbType)) {
+                    throw new RuntimeException(e.getMessage());
+                }
                 exceptionsList.add(e.getMessage());
             }
         }
 
         throw new RuntimeException("Couldn't find a valid url to connect to." + Constants.NEW_LINE +
                 join(exceptionsList, Constants.NEW_LINE));
+    }
+
+    boolean isAuthenticationFailure(final SQLException exception, final DBType dbType) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof SQLException) {
+                final SQLException sqlException = (SQLException) current;
+                final String sqlState = sqlException.getSQLState();
+                // SQLState class 28 = invalid authorization specification (ANSI/ISO standard).
+                if (sqlState != null && sqlState.startsWith("28")) {
+                    return true;
+                }
+                final int errorCode = sqlException.getErrorCode();
+                if ((dbType == DBType.MSSQL && errorCode == MSSQL_LOGIN_FAILED_ERROR_CODE)
+                        || (dbType == DBType.ORACLE && errorCode == ORACLE_INVALID_CREDENTIALS_ERROR_CODE)
+                        || (dbType == DBType.MYSQL && errorCode == MYSQL_ACCESS_DENIED_ERROR_CODE)) {
+                    return true;
+                }
+            }
+            if (current.getCause() == current) {
+                break;
+            }
+        }
+        return false;
     }
 }

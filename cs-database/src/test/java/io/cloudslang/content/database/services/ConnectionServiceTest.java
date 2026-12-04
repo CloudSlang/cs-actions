@@ -167,4 +167,51 @@ private void assertConnection(SQLInputs sqlInputs, int noUrls, String resultedUr
         assertConnection(sqlInputs, 1, "jdbc:mysql://localhost:30/dbName?zeroDateTimeBehavior=convertToNull", null);
     }
 
+    @Test
+    public void testSetUpConnectionMssqlLoginFailureReturnsDriverMessageOnly() throws Exception {
+        final String loginFailed = "Login failed for user 'testuser1'.";
+        when(dbConnectionManagerMock.getConnection(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new SQLException(loginFailed, "S0001", 18456));
+        sqlInputs.setDbType(MSSQL_DB_TYPE);
+        doReturn(java.util.Collections.singletonList("jdbc:sqlserver://dbServer:1433")).when(connectionServiceSpy).getConnectionUrls(sqlInputs);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> connectionServiceSpy.setUpConnection(sqlInputs));
+        assertEquals(loginFailed, exception.getMessage());
+    }
+
+    @Test
+    public void testSetUpConnectionWrappedAuthFailureStopsAndReturnsMessageOnly() throws Exception {
+        final SQLException wrapped = new SQLException("pool error", new SQLException("Access denied", "28000", 0));
+        when(dbConnectionManagerMock.getConnection(any(), any(), any(), any(), any(), any())).thenThrow(wrapped);
+        sqlInputs.setDbType(ORACLE_DB_TYPE);
+        doReturn(java.util.Arrays.asList("url1", "url2")).when(connectionServiceSpy).getConnectionUrls(sqlInputs);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> connectionServiceSpy.setUpConnection(sqlInputs));
+        assertEquals("pool error", exception.getMessage());
+        verify(dbConnectionManagerMock, times(1)).getConnection(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testSetUpConnectionSingleUrlNonLoginFailureReturnsAggregatedMessage() throws Exception {
+        final String networkError = "The TCP/IP connection to the host dbServer, port 1433 has failed.";
+        when(dbConnectionManagerMock.getConnection(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new SQLException(networkError, "08S01", 0));
+        sqlInputs.setDbType(MSSQL_DB_TYPE);
+        doReturn(java.util.Collections.singletonList("jdbc:sqlserver://dbServer:1433")).when(connectionServiceSpy).getConnectionUrls(sqlInputs);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> connectionServiceSpy.setUpConnection(sqlInputs));
+        assertEquals("Couldn't find a valid url to connect to." + Constants.NEW_LINE + networkError, exception.getMessage());
+    }
+
+    @Test
+    public void testSetUpConnectionMultipleUrlFailuresReturnsAggregatedMessage() throws Exception {
+        when(dbConnectionManagerMock.getConnection(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new SQLException("error1"), new SQLException("error2"));
+        sqlInputs.setDbType(ORACLE_DB_TYPE);
+        doReturn(java.util.Arrays.asList("url1", "url2")).when(connectionServiceSpy).getConnectionUrls(sqlInputs);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> connectionServiceSpy.setUpConnection(sqlInputs));
+        assertEquals("Couldn't find a valid url to connect to." + Constants.NEW_LINE + "error1" + Constants.NEW_LINE + "error2",
+                exception.getMessage());
+    }
 }
