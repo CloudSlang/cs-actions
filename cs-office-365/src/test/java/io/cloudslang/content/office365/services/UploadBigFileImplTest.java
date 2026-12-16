@@ -16,14 +16,23 @@
 package io.cloudslang.content.office365.services;
 
 import com.microsoft.graph.models.UploadSession;
+import io.cloudslang.content.office365.entities.Office365CommonInputs;
+import okhttp3.OkHttpClient;
+import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.junit.jupiter.api.Test;
 
+import javax.net.ssl.X509TrustManager;
+import java.security.cert.X509Certificate;
 import java.util.Map;
 
 import static io.cloudslang.content.constants.OutputNames.RETURN_RESULT;
 import static io.cloudslang.content.httpclient.utils.Outputs.HTTPClientOutputs.STATUS_CODE;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UploadBigFileImplTest {
 
@@ -44,5 +53,34 @@ class UploadBigFileImplTest {
         assertEquals("https://example.test/upload", uploadSession.getUploadUrl());
         assertEquals("0-", uploadSession.getNextExpectedRanges().get(0));
         assertNotNull(uploadSession.getExpirationDateTime());
+    }
+
+    @Test
+    void strictTlsConfigurationValidatesCertificateChainAndHostname() throws Exception {
+        Office365CommonInputs commonInputs = Office365CommonInputs.builder()
+                .trustAllRoots("false")
+                .x509HostnameVerifier("strict")
+                .build();
+
+        X509TrustManager trustManager = UploadBigFileImpl.createTrustManager(commonInputs);
+        assertThrows(IllegalArgumentException.class,
+                () -> trustManager.checkServerTrusted(new X509Certificate[0], "RSA"));
+
+        OkHttpClient client = UploadBigFileImpl.createHttpClientBuilder(commonInputs).build();
+        assertFalse(client.hostnameVerifier() instanceof NoopHostnameVerifier);
+    }
+
+    @Test
+    void tlsVerificationCanOnlyBeDisabledByExplicitCommonInputs() throws Exception {
+        Office365CommonInputs commonInputs = Office365CommonInputs.builder()
+                .trustAllRoots("true")
+                .x509HostnameVerifier("allow_all")
+                .build();
+
+        X509TrustManager trustManager = UploadBigFileImpl.createTrustManager(commonInputs);
+        assertDoesNotThrow(() -> trustManager.checkServerTrusted(new X509Certificate[0], "RSA"));
+
+        OkHttpClient client = UploadBigFileImpl.createHttpClientBuilder(commonInputs).build();
+        assertTrue(client.hostnameVerifier() instanceof NoopHostnameVerifier);
     }
 }

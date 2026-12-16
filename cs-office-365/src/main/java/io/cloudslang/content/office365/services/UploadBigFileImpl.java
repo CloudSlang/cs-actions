@@ -29,6 +29,7 @@ import com.microsoft.graph.models.UploadSession;
 import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
 import io.cloudslang.content.httpclient.services.HttpClientService;
 import io.cloudslang.content.office365.entities.AddAttachmentInputs;
+import io.cloudslang.content.office365.entities.Office365CommonInputs;
 import io.cloudslang.content.office365.entities.Office365HttpClientInputs;
 import okhttp3.*;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
@@ -37,6 +38,7 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,11 +46,13 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.security.KeyStore;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static io.cloudslang.content.httpclient.utils.Constants.ALLOW_ALL;
 import static io.cloudslang.content.constants.OutputNames.EXCEPTION;
 import static io.cloudslang.content.constants.OutputNames.RETURN_RESULT;
 import static io.cloudslang.content.office365.services.HttpCommons.setCommonHttpInputs;
@@ -119,25 +123,6 @@ public class UploadBigFileImpl {
     }
 
     private static String uploadFileChunk(@NotNull final AddAttachmentInputs addAttachmentInputs, UploadSession uploadSession) throws Exception {
-
-        final TrustManager[] trustAllCerts = new TrustManager[]{
-                new X509TrustManager() {
-                    @Override
-                    public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType) {
-                    }
-
-                    @Override
-                    public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType) {
-                    }
-
-                    @Override
-                    public java.security.cert.X509Certificate[] getAcceptedIssuers() {
-                        return new java.security.cert.X509Certificate[]{};
-                    }
-
-                }
-        };
-
         Authenticator proxyAuthenticator = null;
         if (!addAttachmentInputs.getCommonInputs().getProxyUsername().isEmpty()) {
             proxyAuthenticator = new Authenticator() {
@@ -151,13 +136,7 @@ public class UploadBigFileImpl {
             };
         }
 
-        // Install the all-trusting trust manager
-        final SSLContext sslContext = SSLContext.getInstance(TLS);
-        sslContext.init(null, trustAllCerts, new java.security.SecureRandom());
-        // Create a ssl socket factory with our all-trusting manager
-        final OkHttpClient.Builder httpClientBuilder = new OkHttpClient.Builder()
-                .sslSocketFactory(sslContext.getSocketFactory(), (X509TrustManager) trustAllCerts[0])
-                .hostnameVerifier(new NoopHostnameVerifier());
+        final OkHttpClient.Builder httpClientBuilder = createHttpClientBuilder(addAttachmentInputs.getCommonInputs());
 
         if (!addAttachmentInputs.getCommonInputs().getProxyHost().isEmpty())
             httpClientBuilder.proxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(addAttachmentInputs.getCommonInputs().getProxyHost(), Integer.parseInt(addAttachmentInputs.getCommonInputs().getProxyPort()))));
@@ -183,5 +162,56 @@ public class UploadBigFileImpl {
             }
             return result.location.toString();
         }
+    }
+
+    static OkHttpClient.Builder createHttpClientBuilder(Office365CommonInputs commonInputs) throws Exception {
+        X509TrustManager trustManager = createTrustManager(commonInputs);
+        SSLContext sslContext = SSLContext.getInstance(TLS);
+        sslContext.init(null, new TrustManager[]{trustManager}, new java.security.SecureRandom());
+
+        OkHttpClient.Builder builder = new OkHttpClient.Builder()
+                .sslSocketFactory(sslContext.getSocketFactory(), trustManager);
+        if (ALLOW_ALL.equalsIgnoreCase(commonInputs.getX509HostnameVerifier())) {
+            builder.hostnameVerifier(new NoopHostnameVerifier());
+        }
+        return builder;
+    }
+
+    static X509TrustManager createTrustManager(Office365CommonInputs commonInputs) throws Exception {
+        if (Boolean.parseBoolean(commonInputs.getTrustAllRoots())) {
+            return new X509TrustManager() {
+                @Override
+                public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType) {
+                }
+
+                @Override
+                public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType) {
+                }
+
+                @Override
+                public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                    return new java.security.cert.X509Certificate[0];
+                }
+            };
+        }
+
+        TrustManagerFactory trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        String trustKeystore = commonInputs.getTrustKeystore();
+        if (trustKeystore.isEmpty()) {
+            trustManagerFactory.init((KeyStore) null);
+        } else {
+            KeyStore keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+            try (InputStream trustStoreStream = Files.newInputStream(Paths.get(trustKeystore))) {
+                keyStore.load(trustStoreStream, commonInputs.getTrustPassword().toCharArray());
+            }
+            trustManagerFactory.init(keyStore);
+        }
+
+        for (TrustManager trustManager : trustManagerFactory.getTrustManagers()) {
+            if (trustManager instanceof X509TrustManager) {
+                return (X509TrustManager) trustManager;
+            }
+        }
+        throw new IllegalStateException("No X509TrustManager is available");
     }
 }
