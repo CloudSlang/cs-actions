@@ -88,6 +88,7 @@
         <score-content-sdk.version>1.10.11</score-content-sdk.version>
         <cs-commons.version>0.0.15</cs-commons.version>
         <cs-httpclient-commons.version>1.0.0</cs-httpclient-commons.version>
+        <jackson.version>2.23.1</jackson.version>
         <!--Misc properties-->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
@@ -95,6 +96,18 @@
         <maven.sources.skip>true</maven.sources.skip>
         <custom.nexus>overwritten_by_ci</custom.nexus>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <!--HTTP CLIENT-->
@@ -117,7 +130,7 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.22.4</version>
+            <version>${jackson.version}</version>
         </dependency>
         <dependency>
             <groupId>com.jayway.jsonpath</groupId>

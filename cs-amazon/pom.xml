@@ -94,6 +94,7 @@
         <cs-commons.version>0.0.15</cs-commons.version>
         <cs-httpclient-commons.version>1.0.0</cs-httpclient-commons.version>
         <cs-xml.version>1.0.0</cs-xml.version>
+        <jackson.version>2.23.1</jackson.version>
         <!--Misc properties-->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
@@ -104,6 +105,13 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>software.amazon.awssdk</groupId>
                 <artifactId>bom</artifactId>
@@ -197,7 +205,7 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.22.4</version>
+            <version>${jackson.version}</version>
         </dependency>
 
         <!--testing dependencies-->
