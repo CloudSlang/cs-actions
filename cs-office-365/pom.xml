@@ -84,6 +84,9 @@
         <assertj.version>3.27.7</assertj.version>
         <common-codec.version>1.23.0</common-codec.version>
         <adal4j.version>1.6.7</adal4j.version>
+        <guava.version>33.8.0-jre</guava.version>
+        <nimbus-jose-jwt.version>9.37.4</nimbus-jose-jwt.version>
+        <opentelemetry.version>1.67.0</opentelemetry.version>
         <!--Misc properties-->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
@@ -100,6 +103,23 @@
                 <version>4.2.19.Final</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom</artifactId>
+                <version>${opentelemetry.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.nimbusds</groupId>
+                <artifactId>nimbus-jose-jwt</artifactId>
+                <version>${nimbus-jose-jwt.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -136,7 +156,7 @@
         <dependency>
             <groupId>com.azure</groupId>
             <artifactId>azure-core-http-netty</artifactId>
-            <version>1.16.8</version>
+            <version>1.18.0</version>
         </dependency>
 
         <dependency>
@@ -329,13 +349,13 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
             </plugin>
-		<!--
-                FIX: these plugins were previously declared only under <pluginManagement>,
-                so their <executions> (attach-sources, attach-javadocs, deploy skip, and
-                Central Portal publishing) never actually ran. Declaring them here (even
-                without repeating version/config) makes Maven apply the managed executions
-                for real during the build/deploy lifecycle.
-            -->
+            <!--
+                    FIX: these plugins were previously declared only under <pluginManagement>,
+                    so their <executions> (attach-sources, attach-javadocs, deploy skip, and
+                    Central Portal publishing) never actually ran. Declaring them here (even
+                    without repeating version/config) makes Maven apply the managed executions
+                    for real during the build/deploy lifecycle.
+                -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-source-plugin</artifactId>
